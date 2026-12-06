@@ -77,10 +77,10 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(true);
+        s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
-        s.setAllowFileAccessFromFileURLs(true);
-        s.setAllowUniversalAccessFromFileURLs(true);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "BioAndroid");
         try {
-            WebView.setWebContentsDebuggingEnabled(true);
+            WebView.setWebContentsDebuggingEnabled(false);
         } catch (Throwable ignored) {
         }
         setContentView(web);
@@ -295,6 +295,10 @@ public class MainActivity extends Activity {
             java.net.HttpURLConnection c = null;
             try {
                 java.net.URL u = new java.net.URL(url);
+                String scheme = u.getProtocol();
+                if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                    throw new IOException("scheme not allowed");
+                }
                 c = (java.net.HttpURLConnection) u.openConnection();
                 c.setRequestMethod("GET");
                 c.setConnectTimeout(8000);

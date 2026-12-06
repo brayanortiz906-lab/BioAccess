@@ -1434,7 +1434,12 @@ class SuperCustomBio(QMainWindow):
 
         # 2) cliente WebSocket del escritorio
         device = (self.config["connection"].get("username") or "Usuario PC").strip() or "Usuario PC"
-        url = f"ws://127.0.0.1:{self.server_port}/ws?role=pc&device={quote(device)}"
+        try:
+            from bioaccess_server import pc_identity as _pci
+            _sec = _pci().get("pc_secret", "")
+        except Exception:
+            _sec = ""
+        url = f"ws://127.0.0.1:{self.server_port}/ws?role=pc&device={quote(device)}&secret={quote(_sec)}"
         self.bridge = BridgeClient(url, device, self)
         self.bridge.state_changed.connect(self._on_net_state)
         self.bridge.message.connect(self._on_net_message)
@@ -1459,7 +1464,9 @@ class SuperCustomBio(QMainWindow):
         try:
             import urllib.request, json as _j
             port = self.server_port
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/pair/pending", timeout=3) as r:
+            import bioaccess_server as _bs
+            _sec = _bs.pc_identity().get("pc_secret", "")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/pair/pending?secret={_sec}", timeout=3) as r:
                 data = _j.loads(r.read().decode())
             for pnd in (data.get("pending") or []):
                 rid = pnd.get("request_id")
@@ -1514,7 +1521,7 @@ class SuperCustomBio(QMainWindow):
                     import urllib.request as _ur
                     data = _j.dumps({"request_id": rid, "accept": bool(result["accept"])}).encode()
                     req = _ur.Request(
-                        f"http://127.0.0.1:{port}/api/pair/decision?request_id={rid}&accept={str(bool(result['accept'])).lower()}",
+                        f"http://127.0.0.1:{port}/api/pair/decision?request_id={rid}&accept={str(bool(result['accept'])).lower()}&secret={__import__("bioaccess_server").pc_identity().get("pc_secret", "")}",
                         data=data, method="POST")
                     with _ur.urlopen(req, timeout=8) as r:
                         resp = _j.loads(r.read().decode())
@@ -1617,7 +1624,7 @@ class SuperCustomBio(QMainWindow):
                 port = self.server_port
                 data = _j.dumps({"request_id": rid, "accept": bool(result["accept"])}).encode()
                 req = urllib.request.Request(
-                    f"http://127.0.0.1:{port}/api/pair/decision?request_id={rid}&accept={str(bool(result['accept'])).lower()}",
+                    f"http://127.0.0.1:{port}/api/pair/decision?request_id={rid}&accept={str(bool(result['accept'])).lower()}&secret={__import__("bioaccess_server").pc_identity().get("pc_secret", "")}",
                     data=data, method="POST")
                 with urllib.request.urlopen(req, timeout=8) as r:
                     resp = _j.loads(r.read().decode())
@@ -1654,7 +1661,7 @@ class SuperCustomBio(QMainWindow):
                 AudioEngine.play_scan_complete()
                 self.log_lbl.setText(f"> ✓ HUELLA VALIDADA. ACCESO CONCEDIDO. TOKEN {self.access_token}")
                 self.log_lbl.setStyleSheet("color: #2dffb0; font-size: 12px; margin-top: 5px; font-family: Consolas, monospace; font-weight: bold;")
-                self._log_event(f"Huella autenticada en {m.get('device', 'celular')} · token {self.access_token}", "ok")
+                self._log_event(f"Huella autenticada en {m.get('device', 'celular')}", "ok")
                 self.net_peer.setText(f"CELULAR: {self.phone_device or '---'}\nTOKEN: {self.access_token}")
                 QTimer.singleShot(2500, lambda: self.hud.clear_remote(True))
             else:
@@ -1812,7 +1819,9 @@ class SuperCustomBio(QMainWindow):
         def refresh():
             lst.clear()
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{self.server_port}/api/pair/trusted", timeout=5) as r:
+                import bioaccess_server as _bs
+                _sec = _bs.pc_identity().get("pc_secret", "")
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.server_port}/api/pair/trusted?secret={_sec}", timeout=5) as r:
                     data = _j.loads(r.read().decode())
                 for dev in data.get("devices", []):
                     item = QListWidgetItem(f"{dev.get('device_name','?')}  |  {dev.get('device_id','?')}  |  {dev.get('paired_at','')}")
@@ -1832,7 +1841,9 @@ class SuperCustomBio(QMainWindow):
                 return
             try:
                 data = _j.dumps({"device_id": did}).encode()
-                req = urllib.request.Request(f"http://127.0.0.1:{self.server_port}/api/pair/revoke?device_id={did}",
+                import bioaccess_server as _bs
+                _sec = _bs.pc_identity().get("pc_secret", "")
+                req = urllib.request.Request(f"http://127.0.0.1:{self.server_port}/api/pair/revoke?device_id={did}&secret={_sec}",
                                             data=data, method="POST")
                 with urllib.request.urlopen(req, timeout=5) as r:
                     _j.loads(r.read().decode())
@@ -1868,11 +1879,10 @@ class SuperCustomBio(QMainWindow):
         port = self.server_port
         candidates = []
         # serveo primero: no muestra pagina intersticial (localtunnel bloquea fetch/ws)
-        candidates.append((["ssh", "-o", "StrictHostKeyChecking=no", "-R",
+        candidates.append((["ssh", "-o", "StrictHostKeyChecking=accept-new", "-R",
                            "80:localhost:" + str(port), "serveo.net"], "serveo"))
         candidates.append((["lt", "--port", str(port)], "localtunnel"))
-        candidates.append((["npx", "--yes", "localtunnel", "--port", str(port)], "localtunnel"))
-
+        
         def worker(cmd, label):
             try:
                 self.tunnel_proc = subprocess.Popen(

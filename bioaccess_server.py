@@ -21,6 +21,7 @@ Uso:
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import secrets
@@ -119,11 +120,19 @@ def find_trusted(device_id):
     return None
 
 
+def _token_hash(token):
+    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()
+
+
 def is_trusted(device_id, token):
     dev = find_trusted(device_id)
     if not dev:
         return False
-    return secrets.compare_digest(str(dev.get("token", "")), str(token or ""))
+    stored = str(dev.get("token", ""))
+    # compatibilidad: tokens antiguos en claro
+    if len(stored) != 64:
+        return secrets.compare_digest(stored, str(token or ""))
+    return secrets.compare_digest(stored, _token_hash(token))
 
 
 def add_trusted(device_id, device_name, token):
@@ -133,7 +142,7 @@ def add_trusted(device_id, device_name, token):
     d["devices"].append({
         "device_id": device_id,
         "device_name": (device_name or "Celular")[:40],
-        "token": token,
+        "token": _token_hash(token),
         "paired_at": datetime.now().isoformat(timespec="seconds"),
     })
     save_trusted(d)
@@ -145,6 +154,27 @@ def revoke_trusted(device_id):
     d["devices"] = [x for x in d["devices"] if x.get("device_id") != device_id]
     save_trusted(d)
     return before != len(d["devices"])
+
+
+def pc_secret() -> str:
+    return str(pc_identity().get("pc_secret", ""))
+
+
+def control_authorized(request=None, secret=None) -> bool:
+    supplied = secret
+    if supplied is None and request is not None:
+        try:
+            supplied = request.headers.get("x-bioaccess-secret")
+        except Exception:
+            supplied = None
+        if supplied is None:
+            try:
+                supplied = request.query_params.get("secret")
+            except Exception:
+                supplied = None
+    if supplied is None:
+        return False
+    return secrets.compare_digest(str(supplied), pc_secret())
 
 
 # pending pair requests: request_id -> {device, device_id, code, ts, peer_id, accepted}
@@ -346,9 +376,11 @@ HUB = Hub()
 # =====================================================================
 #  App FastAPI
 # =====================================================================
-app = FastAPI(title="BioAccess Bridge", version=VERSION)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(title="BioAccess Bridge", version=VERSION,
+              docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+                   allow_methods=["GET", "POST", "OPTIONS"],
+                   allow_headers=["Content-Type", "X-BioAccess-Secret"])
 
 
 @app.get("/")
@@ -363,17 +395,23 @@ async def api_hello():
 
 
 @app.get("/api/state")
-async def api_state():
+async def api_state(request: Request):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     return HUB.state()
 
 
 @app.get("/api/events")
-async def api_events():
+async def api_events(request: Request):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     return {"events": HUB.events}
 
 
 @app.post("/api/request")
-async def api_request(ttl: int = REQUEST_TTL):
+async def api_request(request: Request, ttl: int = REQUEST_TTL):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     """Solicitud de huella lanzada por HTTP (para pruebas o integraciones)."""
     req = {"id": str(uuid.uuid4()), "ts": time.time(), "ttl": ttl, "from": SERVER_NAME}
     HUB.pending = req
@@ -444,6 +482,8 @@ async def api_pair_verify(code: str = "", device: str = "", device_id: str = "",
         return {"ok": False, "reason": "codigo_invalido_o_expirado",
                 "ip": local_ip(), "port": globals().get("_PORT", DEFAULT_PORT)}
     rid = create_pending_pair(device or "Celular", device_id or "", code)
+    # invalidar el codigo tras un uso para evitar reutilizacion
+    _PAIR["expires"] = time.time()
     pnd = get_pending(rid)
     if pair_nonce:
         pnd["pair_nonce"] = pair_nonce
@@ -463,7 +503,9 @@ async def api_pair_verify(code: str = "", device: str = "", device_id: str = "",
 
 
 @app.post("/api/pair/decision")
-async def api_pair_decision(request_id: str = "", accept: bool = False):
+async def api_pair_decision(request: Request, request_id: str = "", accept: bool = False):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     """La PC aprueba o rechaza una vinculación pendiente."""
     pnd = get_pending(request_id)
     if not pnd:
@@ -508,12 +550,16 @@ async def api_pair_decision(request_id: str = "", accept: bool = False):
 
 
 @app.get("/api/pair/trusted")
-async def api_pair_trusted():
+async def api_pair_trusted(request: Request):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     return {"devices": trusted_devices()["devices"]}
 
 
 @app.get("/api/pair/pending")
-async def api_pair_pending():
+async def api_pair_pending(request: Request):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     cleanup_pending()
     out = []
     for rid, pnd in _PENDING_PAIRS.items():
@@ -523,7 +569,9 @@ async def api_pair_pending():
 
 
 @app.post("/api/pair/revoke")
-async def api_pair_revoke(device_id: str = ""):
+async def api_pair_revoke(request: Request, device_id: str = ""):
+    if not control_authorized(request):
+        return JSONResponse({"ok": False, "error": "no_autorizado"}, status_code=403)
     ok = revoke_trusted(device_id)
     # disconnect trusted peers with that device_id
     for ph in list(HUB.by_role("phone")):
@@ -541,8 +589,11 @@ async def api_pair_revoke(device_id: str = ""):
 
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket, role: str = "phone", device: str = "Desconocido",
-                     device_id: str = "", token: str = ""):
+                     device_id: str = "", token: str = "", secret: str = ""):
     await ws.accept()
+    # El rol PC requiere el secreto de la PC (evita suplantacion desde la red)
+    if role == "pc" and not control_authorized(secret=secret):
+        role = "phone"
     role = role if role in ("pc", "phone") else "phone"
     peer = Peer(ws, role, device[:40] or "Desconocido")
     peer.device_id = (device_id or "")[:64]
@@ -604,12 +655,25 @@ async def handle_message(peer: Peer, msg: dict) -> None:
     # ---------------- handshake ----------------
     if mtype == "hello":
         peer.device = str(msg.get("device") or peer.device)[:40]
+        # El token puede llegar por el handshake (evita exponerlo en la URL)
+        if peer.role == "phone":
+            t = msg.get("token")
+            if t is not None:
+                peer.token = str(t)[:128]
+            if peer.device_id:
+                peer.trusted = is_trusted(peer.device_id, peer.token)
         await HUB.send(peer, {"type": "hello_ack", "server": SERVER_NAME,
                               "version": VERSION, "ip": local_ip(),
                               "port": globals().get("_PORT", DEFAULT_PORT), "you": peer.info(),
-                              "peers": HUB.peer_list()})
+                              "peers": HUB.peer_list(), "trusted": peer.trusted})
         await HUB.broadcast({"type": "peer_joined", "role": peer.role,
-                             "device": peer.device, "id": peer.id}, exclude=peer.id)
+                             "device": peer.device, "id": peer.id,
+                             "trusted": peer.trusted,
+                             "device_id": peer.device_id}, exclude=peer.id)
+        # reenviar solicitud pendiente si el celular quedo vinculado
+        if peer.role == "phone" and peer.trusted and HUB.pending and (time.time() - HUB.pending["ts"]) < HUB.pending["ttl"]:
+            await HUB.send(peer, {"type": "scan_request", "id": HUB.pending["id"],
+                                  "ttl": HUB.pending["ttl"], "from": SERVER_NAME})
         return
 
     # ---------------- solicitud de vinculacion por WS (desde QR) ----------------
@@ -705,7 +769,7 @@ async def handle_message(peer: Peer, msg: dict) -> None:
                              "token": token, "device": peer.device}, role="phone",
                             exclude=peer.id)
         if ok:
-            await HUB.log("HUELLA AUTENTICADA · acceso concedido (token " + token + ")", "ok")
+            await HUB.log("HUELLA AUTENTICADA · acceso concedido", "ok")
         else:
             await HUB.log("HUELLA RECHAZADA por el celular", "err")
         return

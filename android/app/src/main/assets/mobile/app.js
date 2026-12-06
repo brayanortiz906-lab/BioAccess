@@ -170,8 +170,7 @@ const Net = {
   },
   url() { return wsProto() + CFG.ip.trim() + hostPort() +
     '/ws?role=phone&device=' + encodeURIComponent(CFG.device) +
-    '&device_id=' + encodeURIComponent(CFG.deviceId) +
-    '&token=' + encodeURIComponent(CFG.token || ''); },
+    '&device_id=' + encodeURIComponent(CFG.deviceId); },
   connect() {
     if (this.state === 'connecting' || this.state === 'on') return;
     clearTimeout(this.timer);
@@ -186,7 +185,7 @@ const Net = {
       clearTimeout(guard);
       this.state = 'on'; this.retry = 0; this.fails = 0;
       setConn('on', 'ONLINE');
-      this.send({ type: 'hello', role: 'phone', device: CFG.device, app: 'mobile', version: '2.0' });
+      this.send({ type: 'hello', role: 'phone', device: CFG.device, app: 'mobile', version: '2.0', token: CFG.token || '' });
       if (window._pendingPair) {
         const pp = window._pendingPair;
         window._pendingPair = null;

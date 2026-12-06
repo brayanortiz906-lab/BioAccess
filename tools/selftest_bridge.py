@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from bioaccess_server import EmbeddedServer  # noqa: E402
+from bioaccess_server import EmbeddedServer, pc_identity  # noqa: E402
 from websockets.sync.client import connect  # noqa: E402
 
 PORT = 8099
@@ -22,9 +22,10 @@ server = EmbeddedServer(port=PORT)
 assert server.start(), "el servidor no arrancó"
 print("[OK] servidor arriba en", PORT)
 
+SECRET = pc_identity().get("pc_secret", "")
 DEVICE_ID = "test-device-001"
 
-pc = connect(f"ws://127.0.0.1:{PORT}/ws?role=pc&device=PC-Test", open_timeout=3, legacy=True)
+pc = connect(f"ws://127.0.0.1:{PORT}/ws?role=pc&device=PC-Test&secret={SECRET}", open_timeout=3, legacy=True)
 phone = connect(f"ws://127.0.0.1:{PORT}/ws?role=phone&device=Celular-Test&device_id={DEVICE_ID}", open_timeout=3, legacy=True)
 time.sleep(0.3)
 
@@ -52,7 +53,7 @@ assert vr.get("ok") and vr.get("pending"), vr
 rid_pair = vr["request_id"]
 data = urllib.parse.urlencode({"request_id": rid_pair, "accept": "true"}).encode()
 req = urllib.request.Request(
-    f"http://127.0.0.1:{PORT}/api/pair/decision?request_id={rid_pair}&accept=true",
+    f"http://127.0.0.1:{PORT}/api/pair/decision?request_id={rid_pair}&accept=true&secret={SECRET}",
     data=data, method="POST")
 dr = json.loads(urllib.request.urlopen(req).read().decode())
 assert dr.get("accepted") is True, dr
