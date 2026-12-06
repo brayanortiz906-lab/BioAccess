@@ -185,7 +185,7 @@ footer{margin:40px 0 20px;text-align:center;color:var(--muted);font-size:.8rem;b
       </div>
       <div class="stats">
         <div class="stat"><b id="stars">-</b><span data-i18n="stat_stars">Estrellas GitHub</span></div>
-        <div class="stat"><b>v1.1.0</b><span data-i18n="stat_version">Versión actual</span></div>
+        <div class="stat"><b>v1.1.1</b><span data-i18n="stat_version">Versión actual</span></div>
         <div class="stat"><b>Android 9+</b><span data-i18n="stat_android">Compatibilidad</span></div>
       </div>
     </section>
@@ -313,9 +313,9 @@ QR/Código: vinculación segura</pre></details>
     <section class="section" id="descargas">
       <h2 data-i18n="sec_downloads">/ DESCARGAS</h2>
       <div class="download-card">
-        <p><b data-i18n="dl_version">Versión:</b> v1.1.0</p>
+        <p><b data-i18n="dl_version">Versión:</b> v1.1.1</p>
         <p><b data-i18n="dl_size">Tamaño:</b> ~409 KB</p>
-        <p><b>SHA-256:</b> <code>6f421417d5edcad25d0a594d109a54d91c24b73176d89444cafdab8aebabaa90</code></p>
+        <p><b>SHA-256:</b> <code>65419371ea45d459ce1554db3e4e11f2faa34de86651385cac9e2b0e0c69b34e</code></p>
         <p data-i18n="dl_steps">Pasos: descarga el APK → instala en Android (permitir orígenes desconocidos) → abre BioAccess → busca la PC.</p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/brayanortiz906-lab/BioAccess/releases/latest/download/BioAccessMobile.apk" data-i18n="btn_apk">Descargar APK</a>
@@ -326,9 +326,17 @@ QR/Código: vinculación segura</pre></details>
 
     <section class="section" id="changelog">
       <h2>/ ACTUALIZACIONES Y PARCHES</h2>
-      <p>Versión actual: <b>v1.1.0</b>. Cada actualización debe subir la versión en <code>VERSION</code>, <code>CHANGELOG.md</code>, esta página y el release de GitHub.</p>
+      <p>Versión actual: <b>v1.1.1</b>. Cada actualización debe subir la versión en <code>VERSION</code>, <code>CHANGELOG.md</code>, esta página y el release de GitHub.</p>
       <div class="download-card">
-        <pre>v1.1.0 (2026-11-27)
+        <pre>v1.1.1 (2026-12-05)
+Correcciones:
+- EXE empaquetado no levantaba el servidor LAN (uvicorn: "Unable to configure formatter 'default'").
+- Falso positivo cuando Docker/WSL ocupaba el puerto 8080; ahora se valida /api/hello real.
+- PyInstaller: añadidos annotated_types, typing_inspection, typing_extensions y h11.
+- Simulador portable y _BUNDLE sincronizados con el código actual.
+- SHA-256 del APK corregido.
+
+v1.1.0 (2026-11-27)
 Mejoras:
 - Página web rehecha como terminal BioAccess (responsive, scrollspy, logo huella).
 - Seguridad: pc_secret, tokens SHA-256, código de un solo uso, rate-limit.
@@ -366,8 +374,8 @@ v1.0.0 (2026-11-12)
     </div>
     <h3>[ INFORMACIÓN ]</h3>
     <div class="box">
-      VERSIÓN: v1.1.0<br>
-      BUILD: 2026-11-27<br>
+      VERSIÓN: v1.1.1<br>
+      BUILD: 2026-12-05<br>
       MODO: TERMINAL<br>
       ACCESO: NIVEL 3
     </div>

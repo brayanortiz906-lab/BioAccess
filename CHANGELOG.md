@@ -1,5 +1,13 @@
 # Changelog — BioAccess
 
+## v1.1.1 (2026-12-05)
+### Correcciones
+- El EXE empaquetado no levantaba el servidor LAN: uvicorn abortaba con `ValueError: Unable to configure formatter 'default'`. Ahora arranca con `log_config=None`.
+- Falso positivo de puerto: si Docker/WSL ocupaba el 8080, la app creía que su servidor estaba arriba. Ahora `_probe()` exige que `/api/hello` responda `name="BioAccess PC"` y `ok=true`.
+- PyInstaller no empaquetaba `annotated_types`, `typing_inspection`, `typing_extensions` ni `h11`; añadidos a `bioaccess.spec`.
+- Sincronizados el simulador portable y el `_BUNDLE` de `sistema simple` con el código actual.
+- SHA-256 del APK en la página corregido al valor real.
+
 ## v1.1.0 (2026-11-27)
 ### Mejoras
 - Página web rehecha como terminal BioAccess (sidebar, panel central, diagnóstico, scrollspy, responsive).
