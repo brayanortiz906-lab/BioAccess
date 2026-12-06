@@ -16,6 +16,10 @@ for pkg in ("fastapi", "starlette", "uvicorn", "websockets", "anyio", "pydantic"
         pass
 
 hiddenimports += [
+    'annotated_types',
+    'typing_inspection',
+    'typing_extensions',
+    'h11',
     'uvicorn.logging',
     'uvicorn.loops.auto',
     'uvicorn.protocols.http.auto',

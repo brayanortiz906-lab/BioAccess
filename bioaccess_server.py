@@ -29,6 +29,8 @@ import socket
 import sys
 import threading
 import time
+import traceback
+import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -64,6 +66,16 @@ DISCOVERY_MAGIC = "BIOACCESS_DISCOVER"
 MAX_EVENTS = 400
 REQUEST_TTL = 30          # segundos que vive una solicitud de huella
 _PORT = DEFAULT_PORT      # puerto real en uso (lo ajusta main/EmbeddedServer)
+
+
+def _debug_log(msg: str) -> None:
+    """Log temporal de arranque para diagnosticar el EXE empaquetado."""
+    try:
+        path = Path(os.environ.get("TEMP", ".")) / "bioaccess_server_debug.log"
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
+    except Exception:
+        pass
 
 
 # =====================================================================
@@ -848,30 +860,55 @@ class EmbeddedServer:
         _PORT = self.port
         try:
             import uvicorn
-        except Exception:
+        except Exception as exc:
+            _debug_log(f"import uvicorn fallo: {exc!r}")
             return False
-        cfg = uvicorn.Config(app, host=self.host, port=self.port,
-                             log_level="warning", access_log=False)
-        self.server = uvicorn.Server(cfg)
+        try:
+            # log_config=None: en el EXE de PyInstaller el dictConfig de uvicorn
+            # falla con "Unable to configure formatter 'default'". Sin ese
+            # config el servidor arranca igual y solo usa el logging por defecto.
+            cfg = uvicorn.Config(app, host=self.host, port=self.port,
+                                 log_level="warning", access_log=False,
+                                 log_config=None)
+            self.server = uvicorn.Server(cfg)
+        except Exception as exc:
+            _debug_log(f"uvicorn.Config fallo puerto {self.port}: {exc!r}")
+            return False
 
         def run() -> None:
             try:
                 asyncio.run(self.server.serve())
             except Exception:
-                pass
+                _debug_log(f"uvicorn.serve fallo puerto {self.port}:\n{traceback.format_exc()}")
 
         self.thread = threading.Thread(target=run, daemon=True)
         self.thread.start()
         self._sock = start_discovery_responder(self.port)
-        for _ in range(40):
+        for _ in range(80):
             time.sleep(0.05)
-            try:
-                s = socket.create_connection(("127.0.0.1", self.port), timeout=0.25)
-                s.close()
+            if self._probe(self.port):
+                _debug_log(f"servidor OK en {self.port}")
                 return True
-            except Exception:
-                continue
+            if not self.thread.is_alive():
+                break
+        _debug_log(f"servidor NO responde en {self.port} (thread_alive={self.thread.is_alive()})")
         return False
+
+    @staticmethod
+    def _probe(port: int) -> bool:
+        """True solo si en el puerto responde ESTE servidor BioAccess.
+
+        Antes bastaba con abrir un socket, pero Docker/WSL puede tener el
+        puerto ocupado y responder 404; eso daba un falso positivo y la app
+        mostraba un QR con un puerto que no era suyo.
+        """
+        try:
+            url = f"http://127.0.0.1:{port}/api/hello"
+            with urllib.request.urlopen(url, timeout=0.5) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            return data.get("ok") is True and data.get("name") == SERVER_NAME
+        except Exception:
+            return False
 
     def stop(self) -> None:
         try:
